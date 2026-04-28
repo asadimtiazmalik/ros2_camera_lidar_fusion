@@ -98,7 +98,7 @@ class ImageCloudCorrespondenceNode(Node):
         vis.add_geometry(pcd)
 
         render_opt = vis.get_render_option()
-        render_opt.point_size = 2.0
+        render_opt.point_size = 5.0
 
         vis.run()
         vis.destroy_window()
@@ -123,32 +123,43 @@ class ImageCloudCorrespondenceNode(Node):
         for prefix, png_path, pcd_path in file_pairs:
             self.get_logger().info(f"  {prefix} -> {png_path}, {pcd_path}")
 
-        for prefix, png_path, pcd_path in file_pairs:
-            self.get_logger().info("\n========================================")
-            self.get_logger().info(f"Processing pair: {prefix}")
-            self.get_logger().info(f"Image: {png_path}")
-            self.get_logger().info(f"Point Cloud: {pcd_path}")
-            self.get_logger().info("========================================\n")
+        out_txt = os.path.join(self.data_dir, self.file)
+        total_saved = 0
 
-            image_points = self.pick_image_points(png_path)
-            self.get_logger().info(f"\nSelected {len(image_points)} points in the image.\n")
+        # Open once with 'w' to write the header, then accumulate all pairs
+        with open(out_txt, 'w') as f:
+            f.write("# u, v, x, y, z\n")
 
-            cloud_points = self.pick_cloud_points(pcd_path)
-            self.get_logger().info(f"\nSelected {len(cloud_points)} points in the cloud.\n")
+            for prefix, png_path, pcd_path in file_pairs:
+                self.get_logger().info("\n========================================")
+                self.get_logger().info(f"Processing pair: {prefix}")
+                self.get_logger().info(f"Image: {png_path}")
+                self.get_logger().info(f"Point Cloud: {pcd_path}")
+                self.get_logger().info("========================================\n")
 
-            out_txt = os.path.join(self.data_dir, self.file)
-            with open(out_txt, 'w') as f:
-                f.write("# u, v, x, y, z\n")
+                image_points = self.pick_image_points(png_path)
+                self.get_logger().info(f"\nSelected {len(image_points)} points in the image.\n")
+
+                cloud_points = self.pick_cloud_points(pcd_path)
+                self.get_logger().info(f"\nSelected {len(cloud_points)} points in the cloud.\n")
+
+                if len(image_points) != len(cloud_points):
+                    self.get_logger().warn(
+                        f"Point count mismatch for pair '{prefix}': "
+                        f"{len(image_points)} image pts vs {len(cloud_points)} cloud pts. "
+                        f"Saving only the first {min(len(image_points), len(cloud_points))} pairs."
+                    )
+
                 min_len = min(len(image_points), len(cloud_points))
                 for i in range(min_len):
                     (u, v) = image_points[i]
                     (x, y, z) = cloud_points[i]
                     f.write(f"{u},{v},{x},{y},{z}\n")
 
-            self.get_logger().info(f"Saved {min_len} correspondences in: {out_txt}")
-            self.get_logger().info("========================================")
+                total_saved += min_len
+                self.get_logger().info(f"Saved {min_len} correspondences from pair '{prefix}'")
 
-        self.get_logger().info("\nProcessing complete! Correspondences saved for all pairs.")
+        self.get_logger().info(f"\nProcessing complete! {total_saved} total correspondences saved to: {out_txt}")
 
 
 def main(args=None):

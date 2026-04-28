@@ -1,8 +1,63 @@
-# Ignore files
-camera_extrinsic_calibration.yaml
-camera_intrinsic_calibration.yaml
+# ── Python ────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.Python
+build/
+dist/
+.eggs/
+*.egg
 
-# Ignore folders
-.vscode
-log
-/data
+# ── ROS 2 / colcon ────────────────────────────────────────────────────────
+log/
+install/
+build/
+.colcon/
+
+# ── IDE / editor ──────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# ── Calibration outputs (regenerated per setup; do NOT commit) ────────────
+config/camera_extrinsic_calibration.yaml
+config/camera_intrinsic_calibration.yaml
+
+# ── Captured sensor data (large, site-specific) ───────────────────────────
+data/*.pcd
+data/*.png
+data/*.jpg
+data/*.jpeg
+data/*_annotated.png
+data/undistort_check.png
+data/ros2_camera_lidar_fusion_correspondences*.txt
+extracted_images/
+
+# ── Model weights & runtime artefacts ─────────────────────────────────────
+*.pt
+*.engine
+*.onnx
+yolov8n.pt
+*.pth
+
+# ── Docker runtime artefacts (keep Dockerfile + build/run scripts) ────────
+.dockerignore
+*.tar
+docker/.env
+
+# ── Secrets & local config ────────────────────────────────────────────────
+.env
+.env.*
+*.key
+*.pem
+credentials.json
+
+# ── OS / misc ─────────────────────────────────────────────────────────────
+Thumbs.db
+*.bak
+*.tmp

@@ -26,6 +26,10 @@ setup(
             'save_data = ros2_camera_lidar_fusion.save_sensor_data:main',
             'extract_points = ros2_camera_lidar_fusion.extract_points:main',
             'lidar_camera_projection = ros2_camera_lidar_fusion.lidar_camera_projection:main',
+            'person_detector_3d = ros2_camera_lidar_fusion.person_detector_3d:main',
+            'suspended_load_monitor = ros2_camera_lidar_fusion.suspended_load_monitor:main',
+            'camera_subscriber = ros2_camera_lidar_fusion.camera_subscriber:main',
+            'pcd_visualizer = ros2_camera_lidar_fusion.pcd_visualizer:main',
         ],
     },
 )

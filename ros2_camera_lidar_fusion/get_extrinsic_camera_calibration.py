@@ -37,7 +37,7 @@ class CameraLidarExtrinsicNode(Node):
             config = yaml.safe_load(f)
 
         mat_data = config['camera_matrix']['data']
-        camera_matrix = np.array(mat_data, dtype=np.float64)
+        camera_matrix = np.array(mat_data, dtype=np.float64).reshape((3, 3))
         dist_data = config['distortion_coefficients']['data']
         dist_coeffs = np.array(dist_data, dtype=np.float64).reshape((1, -1))
 
@@ -75,20 +75,51 @@ class CameraLidarExtrinsicNode(Node):
         if num_points < 4:
             raise ValueError("At least 4 correspondences are required for solvePnP")
 
-        success, rvec, tvec = cv2.solvePnP(
+        # RANSAC-based PnP: robust against outlier correspondences
+        success, rvec, tvec, inliers = cv2.solvePnPRansac(
             pts_3d,
             pts_2d,
             camera_matrix,
             dist_coeffs,
+            reprojectionError=3.0,   # max reprojection error (pixels) to count as inlier
+            confidence=0.999,
             flags=cv2.SOLVEPNP_ITERATIVE
         )
 
         if not success:
-            raise RuntimeError("solvePnP failed to find a solution.")
+            raise RuntimeError("solvePnPRansac failed to find a solution.")
 
-        self.get_logger().info("solvePnP succeeded.")
+        n_inliers = len(inliers) if inliers is not None else 0
+        self.get_logger().info(f"solvePnPRansac: {n_inliers}/{num_points} inliers")
+        if n_inliers < 4:
+            raise RuntimeError(f"Too few RANSAC inliers ({n_inliers}). Recollect correspondences.")
+
+        # Refine solution using only inliers
+        inlier_idx = inliers.ravel()
+        rvec, tvec = cv2.solvePnPRefineLM(
+            pts_3d[inlier_idx],
+            pts_2d[inlier_idx],
+            camera_matrix,
+            dist_coeffs,
+            rvec,
+            tvec
+        )
+
         self.get_logger().info(f"rvec: {rvec.ravel()}")
         self.get_logger().info(f"tvec: {tvec.ravel()}")
+
+        # Compute and report reprojection error on inliers
+        proj_pts, _ = cv2.projectPoints(pts_3d[inlier_idx], rvec, tvec, camera_matrix, dist_coeffs)
+        proj_pts = proj_pts.reshape(-1, 2)
+        errors = np.linalg.norm(pts_2d[inlier_idx] - proj_pts, axis=1)
+        mean_err = errors.mean()
+        max_err = errors.max()
+        self.get_logger().info(f"Reprojection error (inliers) — mean: {mean_err:.2f} px, max: {max_err:.2f} px")
+        if mean_err > 5.0:
+            self.get_logger().warn(
+                f"Mean reprojection error is high ({mean_err:.2f} px). "
+                "Consider re-collecting correspondences on clearly identifiable features."
+            )
 
         R, _ = cv2.Rodrigues(rvec)
 

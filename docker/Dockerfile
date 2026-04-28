@@ -1,4 +1,4 @@
-FROM nvidia/cuda:11.8.0-cudnn8-devel-ubuntu22.04
+FROM nvcr.io/nvidia/l4t-base:r36.2.0
 
 LABEL maintainer="Clemente Donoso <clemente.donosok@gmail.com>"
 ENV DEBIAN_FRONTEND=noninteractive
@@ -40,6 +40,18 @@ RUN apt-get install -y \
     ros-${ROS_DISTRO}-pcl-ros \
     ros-${ROS_DISTRO}-pcl-conversions \
     ros-${ROS_DISTRO}-cv-bridge
+
+# Clone and build Livox-SDK2 
+#RUN git clone https://github.com/Livox-SDK/Livox-SDK2.git /Livox-SDK2 && \ 
+#cd /Livox-SDK2 && mkdir build && cd build && \ 
+#cmake .. && make -j$(nproc) && make install 
+
+#WORKDIR /ros2_ws/src/livox_ros_driver2
+#RUN sed -i \
+#    -e 's/192\.168\.1\.12/192.168.1.174/g' \
+#    -e 's/192\.168\.1\.5/192.168.1.50/g' \
+#    config/MID360_config.json && \
+#    ./build.sh humble
 
 ###### Build the workspace
 RUN mkdir -p /ros2_ws/src

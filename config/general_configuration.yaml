@@ -1,29 +1,29 @@
 lidar:
-  lidar_topic: /rslidar_points
-  frame_id: rslidar
+  lidar_topic: /lidar_points
+  frame_id: hesai_lidar
 
 camera:
-  image_topic: /pcl_human_segmentation/camera/raw_image
-  projected_topic: /pcl_human_segmentation/camera/projected_image
+  image_topic: /image_raw
+  projected_topic: /camera/projected_image
   image_size:
     width: 640
     height: 480
-  frame_id: camera
+  frame_id: camera_link
 
 chessboard:
   pattern_size:
     rows: 7
     columns: 9
-  square_size_meters: 0.41
+  square_size_meters: 0.02
 
 general:
   config_folder: /ros2_ws/src/ros2_camera_lidar_fusion/config
   data_folder: /ros2_ws/src/ros2_camera_lidar_fusion/data
-  correspondence_file: ros2_camera_lidar_fusion_correspondences.txt
+  correspondence_file: ros2_camera_lidar_fusion_correspondences_clean.txt
   camera_intrinsic_calibration: camera_intrinsic_calibration.yaml
   camera_extrinsic_calibration: camera_extrinsic_calibration.yaml
-  slop: 0.1
-  max_file_saved: 10
+  slop: 0.5
+  max_file_saved: 50
   keyboard_listener: True
   get_intrinsics: True
   get_extrinsics: True

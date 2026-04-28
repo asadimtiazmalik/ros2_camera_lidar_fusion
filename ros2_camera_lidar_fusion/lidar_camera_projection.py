@@ -41,6 +41,9 @@ def load_camera_calibration(yaml_path: str) -> (np.ndarray, np.ndarray):
 
     cam_mat_data = calib_data['camera_matrix']['data']
     camera_matrix = np.array(cam_mat_data, dtype=np.float64)
+    # Ensure camera matrix is 3x3
+    if camera_matrix.size == 9 and camera_matrix.shape != (3, 3):
+        camera_matrix = camera_matrix.reshape((3, 3))
 
     dist_data = calib_data['distortion_coefficients']['data']
     dist_coeffs = np.array(dist_data, dtype=np.float64).reshape((1, -1))
@@ -97,6 +100,7 @@ class LidarCameraProjectionNode(Node):
         self.camera_matrix, self.dist_coeffs = load_camera_calibration(camera_yaml)
 
         self.get_logger().info("Loaded extrinsic:\n{}".format(self.T_lidar_to_cam))
+        self.get_logger().info(f"Camera matrix shape: {self.camera_matrix.shape}")
         self.get_logger().info("Camera matrix:\n{}".format(self.camera_matrix))
         self.get_logger().info("Distortion coeffs:\n{}".format(self.dist_coeffs))
 
@@ -110,8 +114,8 @@ class LidarCameraProjectionNode(Node):
 
         self.ts = ApproximateTimeSynchronizer(
             [self.image_sub, self.lidar_sub],
-            queue_size=5,
-            slop=0.07
+            queue_size=10,
+            slop=0.1
         )
         self.ts.registerCallback(self.sync_callback)
 
@@ -133,39 +137,60 @@ class LidarCameraProjectionNode(Node):
             self.pub_image.publish(out_msg)
             return
 
-        xyz_lidar_f64 = xyz_lidar.astype(np.float64)
-        ones = np.ones((n_points, 1), dtype=np.float64)
-        xyz_lidar_h = np.hstack((xyz_lidar_f64, ones))
+        # DEBUG: Check for zero-only points
+        non_zero_mask = (xyz_lidar != 0).any(axis=1)
+        n_non_zero = non_zero_mask.sum()
 
-        xyz_cam_h = xyz_lidar_h @ self.T_lidar_to_cam.T
-        xyz_cam = xyz_cam_h[:, :3]
-
-        mask_in_front = (xyz_cam[:, 2] > 0.0)
-        xyz_cam_front = xyz_cam[mask_in_front]
-        n_front = xyz_cam_front.shape[0]
-        if n_front == 0:
-            self.get_logger().info("No points in front of camera (z>0).")
+        # Filter to non-zero points only
+        xyz_lidar = xyz_lidar[non_zero_mask]
+        if xyz_lidar.shape[0] == 0:
+            self.get_logger().warn("All lidar points are [0,0,0]. Skipping projection.")
             out_msg = self.bridge.cv2_to_imgmsg(cv_image, encoding='bgr8')
             out_msg.header = image_msg.header
             self.pub_image.publish(out_msg)
             return
+
+        # Update n_points after filtering
+        n_points = xyz_lidar.shape[0]
         
-        rvec = np.zeros((3,1), dtype=np.float64)
-        tvec = np.zeros((3,1), dtype=np.float64)
+        xyz_lidar_f64 = xyz_lidar.astype(np.float64)
+        ones = np.ones((n_points, 1), dtype=np.float64)
+        xyz_lidar_h = np.hstack((xyz_lidar_f64, ones))
+
+        # Transform LiDAR points into camera frame: X_cam = T_lidar_to_cam * X_lidar
+        xyz_cam_h = (self.T_lidar_to_cam @ xyz_lidar_h.T).T
+        xyz_cam = xyz_cam_h[:, :3]
+
+        # Keep only points in front of the camera and within a useful depth range
+        mask_in_front = (xyz_cam[:, 2] > 0.3) & (xyz_cam[:, 2] < 100.0)
+        xyz_cam_front = xyz_cam[mask_in_front]
+        n_front = xyz_cam_front.shape[0]
+        if n_front == 0:
+            self.get_logger().warn("No LiDAR points in front of camera after depth filter.")
+            out_msg = self.bridge.cv2_to_imgmsg(cv_image, encoding='bgr8')
+            out_msg.header = image_msg.header
+            self.pub_image.publish(out_msg)
+            return
+
+        # Project with distortion correction using cv2.projectPoints
+        rvec = np.zeros((3, 1), dtype=np.float64)
+        tvec = np.zeros((3, 1), dtype=np.float64)
         image_points, _ = cv2.projectPoints(
-            xyz_cam_front,
-            rvec, tvec,
-            self.camera_matrix,
-            self.dist_coeffs
+            xyz_cam_front.astype(np.float64), rvec, tvec,
+            self.camera_matrix, self.dist_coeffs
         )
         image_points = image_points.reshape(-1, 2)
 
         h, w = cv_image.shape[:2]
+        in_bounds_count = 0
         for (u, v) in image_points:
             u_int = int(u + 0.5)
             v_int = int(v + 0.5)
             if 0 <= u_int < w and 0 <= v_int < h:
-                cv2.circle(cv_image, (u_int, v_int), 2, (0, 255, 0), -1)
+                cv2.circle(cv_image, (u_int, v_int), 3, (0, 255, 0), -1)
+                in_bounds_count += 1
+
+        self.get_logger().debug(f"Projected {in_bounds_count}/{n_front} points in-bounds")
 
         out_msg = self.bridge.cv2_to_imgmsg(cv_image, encoding='bgr8')
         out_msg.header = image_msg.header
